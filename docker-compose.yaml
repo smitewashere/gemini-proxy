@@ -1,0 +1,20 @@
+services:
+  gemini-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: antigravity-gemini-proxy
+    ports:
+      - "8067:8067"
+    environment:
+      UPSTREAM_URL: "https://generativelanguage.googleapis.com"
+      TARGET_MODEL: "gemini-3.5-flash-lite"
+      THINKING_LEVEL: "HIGH"
+      PORT: "8067"
+    stop_grace_period: 45s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8067/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
