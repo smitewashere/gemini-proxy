@@ -9,6 +9,7 @@ Designed for resource-constrained environments (such as ancient 2-core CPUs with
 ## Features
 
 1. **Model Aliasing**:
+   - `gemini-3.7-flash` $\rightarrow$ Aliased to `gemini-3.5-flash-lite` with `HIGH` thinking level because it's deprecated and free to use for Gemini 3.5 flash lite because it isn't an alias you can use for orchestrator in antigravity, but Gemini 3.7 flash can be used.
    - `gemini-3.5-flash-lite-medium` $\rightarrow$ Aliased to `gemini-3.5-flash-lite` with `MEDIUM` thinking level.
    - `gemini-3.5-flash-lite-low` $\rightarrow$ Aliased to `gemini-3.5-flash-lite` with `LOW` thinking level.
 2. **Automatic Thinking Level Injection**:

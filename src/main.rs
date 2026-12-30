@@ -367,6 +367,10 @@ async fn main() {
         "gemini-3.5-flash-lite-low".to_string(),
         ("gemini-3.5-flash-lite".to_string(), "LOW".to_string()),
     );
+    model_aliases.insert(
+        "gemini-3.7-flash".to_string(),
+        ("gemini-3.5-flash-lite".to_string(), "HIGH".to_string()),
+    );
 
     let mut model_thinking_overrides = HashMap::new();
     model_thinking_overrides.insert(target_model.clone(), thinking_level.clone());
@@ -410,4 +414,38 @@ async fn main() {
 
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_model_path_gemini_3_7_flash() {
+        let mut aliases = HashMap::new();
+        aliases.insert(
+            "gemini-3.7-flash".to_string(),
+            ("gemini-3.5-flash-lite".to_string(), "HIGH".to_string()),
+        );
+        let overrides = HashMap::new();
+
+        let path = "/v1/models/gemini-3.7-flash:generateContent";
+        let (req_model, new_path, level) = resolve_model_path(path, &aliases, &overrides);
+
+        assert_eq!(req_model.as_deref(), Some("gemini-3.7-flash"));
+        assert_eq!(new_path, "/v1/models/gemini-3.5-flash-lite:generateContent");
+        assert_eq!(level.as_deref(), Some("HIGH"));
+    }
+
+    #[test]
+    fn test_inject_thinking_level() {
+        let body = br#"{"contents":[{"parts":[{"text":"hello"}]}],"generationConfig":{"temperature":0.7}}"#;
+        let injected = inject_thinking_level(body, "HIGH");
+        let parsed: serde_json::Value = serde_json::from_slice(&injected).unwrap();
+
+        assert_eq!(
+            parsed["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+            "HIGH"
+        );
+    }
 }
