@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: antigravity-gemini-proxy
+    container_name: gemini-proxy
     ports:
       - "8067:8067"
     environment:
