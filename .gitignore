@@ -25,3 +25,5 @@ rustc-ice-*.txt
 .cargo
 .packages__pycache__/
 .packages/
+__pycache__/
+.packages/
