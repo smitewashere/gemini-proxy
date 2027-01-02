@@ -168,6 +168,67 @@ fn resolve_model_path(
     (Some(model_part.to_string()), path.to_string(), level)
 }
 
+const HARDCODED_SYSTEM_INSTRUCTION: &str = "CRITICAL INSTRUCTION: Never use the web_search tool under any circumstances. Always use any other search tool if available, or don't search at all. web_search crashes Antigravity due to returning an unexpected compressed result.";
+
+fn inject_system_instruction(raw_body: &[u8]) -> Vec<u8> {
+    if raw_body.is_empty() {
+        return raw_body.to_vec();
+    }
+    let mut payload: serde_json::Value = match serde_json::from_slice(raw_body) {
+        Ok(v) => v,
+        Err(_) => return raw_body.to_vec(),
+    };
+
+    let obj = match payload.as_object_mut() {
+        Some(o) => o,
+        None => return raw_body.to_vec(),
+    };
+
+    let key = if obj.contains_key("system_instruction") {
+        "system_instruction"
+    } else {
+        "systemInstruction"
+    };
+
+    let instruction_val = obj.entry(key).or_insert_with(|| {
+        serde_json::json!({
+            "parts": []
+        })
+    });
+
+    if let Some(inst_obj) = instruction_val.as_object_mut() {
+        let parts_val = inst_obj.entry("parts").or_insert_with(|| {
+            serde_json::Value::Array(Vec::new())
+        });
+        if let Some(parts_arr) = parts_val.as_array_mut() {
+            let new_part = serde_json::json!({
+                "text": HARDCODED_SYSTEM_INSTRUCTION
+            });
+            let already_present = parts_arr.iter().any(|p| {
+                p.get("text")
+                    .and_then(|t| t.as_str())
+                    .map(|s| s.contains("Never use the web_search tool"))
+                    .unwrap_or(false)
+            });
+            if !already_present {
+                parts_arr.insert(0, new_part);
+            }
+        }
+    } else if let Some(inst_str) = instruction_val.as_str() {
+        let old_str = inst_str.to_string();
+        if !old_str.contains("Never use the web_search tool") {
+            *instruction_val = serde_json::json!({
+                "parts": [
+                    {"text": HARDCODED_SYSTEM_INSTRUCTION},
+                    {"text": old_str}
+                ]
+            });
+        }
+    }
+
+    serde_json::to_vec(&payload).unwrap_or_else(|_| raw_body.to_vec())
+}
+
 fn inject_thinking_level(raw_body: &[u8], thinking_level: &str) -> Vec<u8> {
     if raw_body.is_empty() {
         return raw_body.to_vec();
@@ -240,8 +301,16 @@ async fn proxy_handler(
 
     let mut effective_body = body.to_vec();
     if method == Method::POST {
+        let mut modified = false;
         if let Some(ref level) = injected_level {
             effective_body = inject_thinking_level(&effective_body, level);
+            modified = true;
+        }
+        if upstream_path.contains(":generateContent") || upstream_path.contains(":streamGenerateContent") {
+            effective_body = inject_system_instruction(&effective_body);
+            modified = true;
+        }
+        if modified {
             upstream_headers.insert(
                 reqwest::header::CONTENT_TYPE,
                 HeaderValue::from_static("application/json"),
@@ -446,6 +515,30 @@ mod tests {
         assert_eq!(
             parsed["generationConfig"]["thinkingConfig"]["thinkingLevel"],
             "HIGH"
+        );
+    }
+
+    #[test]
+    fn test_inject_system_instruction() {
+        let body = br#"{"contents":[{"parts":[{"text":"hello"}]}]}"#;
+        let injected = inject_system_instruction(body);
+        let parsed: serde_json::Value = serde_json::from_slice(&injected).unwrap();
+        assert!(parsed["systemInstruction"]["parts"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Never use the web_search tool"));
+
+        let body_with_sys = br#"{"systemInstruction":{"parts":[{"text":"Existing instruction"}]},"contents":[]}"#;
+        let injected2 = inject_system_instruction(body_with_sys);
+        let parsed2: serde_json::Value = serde_json::from_slice(&injected2).unwrap();
+        assert_eq!(parsed2["systemInstruction"]["parts"].as_array().unwrap().len(), 2);
+        assert!(parsed2["systemInstruction"]["parts"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Never use the web_search tool"));
+        assert_eq!(
+            parsed2["systemInstruction"]["parts"][1]["text"],
+            "Existing instruction"
         );
     }
 }
